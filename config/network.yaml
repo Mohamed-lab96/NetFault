@@ -1,0 +1,23 @@
+source: PC1
+interface: enp0s3
+networks: [192.168.10.0/24, 192.168.20.0/24, 10.0.0.0/30]
+dns: 192.168.10.10
+control: 192.168.10.1
+gateway: 192.168.10.1
+count: 6
+interval: 0.5
+sizes: [512, 1472]
+variation_ms: 100
+latency_ms: 150
+devices:
+  PC1: {ip: 192.168.10.101, role: DHCP client}
+  PC2: {ip: 192.168.10.102, role: DHCP client}
+  PC3: {ip: 192.168.20.101, role: DHCP client}
+  R1: {ip: 192.168.10.1, role: LAN 1 gateway}
+  R2: {ip: 192.168.20.1, role: LAN 2 gateway}
+  R1-transit: {ip: 10.0.0.1, role: Transit}
+  R2-transit: {ip: 10.0.0.2, role: Transit}
+  DNS1: {ip: 192.168.10.10, role: Primary DNS}
+  WEB1: {ip: 192.168.20.10, role: Web server, host: web.company.test, port: 80, marker: NetFault WEB1 baseline}
+  SW1: {role: LAN 1 switch}
+  SW2: {role: LAN 2 switch}
