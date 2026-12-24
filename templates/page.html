@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+{% if page=='progress' and stage.step!='Error' %}<meta http-equiv="refresh" content="2">{% endif %}
+<title>NetFault · {{page|title}}</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f3f6fa;color:#17293e;font:16px/1.55 system-ui}nav{background:#11283e;color:white;padding:18px 5%;display:flex;gap:24px;flex-wrap:wrap}nav b{color:#61e6c1;margin-right:3vw;letter-spacing:2px}nav a{color:white}a{color:#096863;font-weight:600;text-decoration:none}a:hover,a[aria-current=true]{text-decoration:underline;text-underline-offset:6px}main{max-width:1080px;margin:34px auto;padding:0 4%}h1{letter-spacing:-1px}article,details,form,section{background:white;padding:18px;margin:14px 0;border:1px solid #dce4ef;border-radius:10px;overflow:auto}article{border-left:5px solid #138479}h2{font-size:19px;margin:4px 0 14px}small,code{color:#52667e}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #e3ebf2}input,button,select{padding:10px;border:1px solid #aabbcb;border-radius:6px;font:inherit}label{display:inline-block;margin:8px}button{background:#096863;color:white;cursor:pointer}summary{cursor:pointer}.pass{color:#06715f}.fail,.timeout{color:#b32e23}strong{margin-right:18px}progress{width:100%;accent-color:teal}
+</style>
+{% if not offline %}<nav><b>NETFAULT</b>{% for k,v in [('overview','Overview'),('run','Run diagnosis'),('history','History'),('captures','Packet captures'),('network','Network')] %}<a aria-current="{{'true' if page==k else 'false'}}" href="/{{k}}">{{v}}</a>{% endfor %}</nav>{% endif %}
+<main>
+{% if page=='run' %}
+<h1>Run diagnosis</h1><form method="post"><input type="hidden" name="token" value="{{token}}">
+<label>Target <input required name="target" value="WEB1" list="targets"></label><datalist id="targets">{% for k,d in lab.devices.items() if d.ip %}<option value="{{k}}">{{d.ip}}</option>{% endfor %}</datalist>
+<label>Echo count <input type="number" name="count" min="2" max="30" value="{{lab.c.count}}"></label>
+<label>Interval in seconds <input type="number" step=".05" min=".2" max="2" name="interval" value="{{lab.c.interval}}"></label>
+<p>Choose a device name, inventory IP or hostname. Configuration always runs first.</p>
+{% for m in mods %}<label><input type="checkbox" name="modules" value="{{m}}" {% if m!='capture' %}checked{% endif %}> {{m}}</label>{% endfor %}
+<p><label>Capture filter <select name="filter">{% for f in filters %}<option>{{f}}</option>{% endfor %}</select></label> Only enable capture on the isolated lab.</p><button>Start investigation →</button></form>
+{% elif page=='progress' %}
+<h1>Investigation · {{stage.step}}</h1>{% if stage.step!='Error' %}<progress></progress>{% else %}Review events.log on PC1.{% endif %}
+{% elif page=='results' %}
+<h1>{{r.target}} · {{r.outcome}}</h1><code>{{r.id}} · {{r.ip}} from {{r.source}}</code><p>{{r.started}} → {{r.finished}}</p>
+{% if not offline %}{% for fmt in ['html','json'] %}<a href="/results/{{r.id}}/{{fmt}}">Download {{fmt|upper}}</a> &nbsp;{% endfor %}{% endif %}
+<p>Failed or timed out · {{r.symptoms|join(', ') or 'None'}}</p>
+{% for f in r.findings %}<article><h2>{{f.category}} · {{f.confidence}} confidence</h2>{{f.reason}}
+<p><b>Next step</b> {{f.action}}</p>{% for l in f.counterevidence %}<p>{{l}}</p>{% endfor %}
+{% for k in f.evidence %}<a href="#{{k}}">{{k}}</a> &nbsp;{% endfor %}</article>{% endfor %}
+<code>{{r.settings}} · {{r.config_sha256}} {{r.comparison}}</code>
+<h2>Evidence</h2>{% for k,v in r.evidence.items() %}<details id="{{k}}"><summary>{{k}} · <b class="{{v.state}}">{{v.state}}</b></summary><pre>{{v|tojson(indent=2)}}</pre>{% if v.stdout %}<pre>{{v.stdout}}</pre>{% endif %}</details>{% endfor %}
+{% else %}
+<h1>{{page|title}}</h1>
+{% if page=='overview' and runs %}{% set r=runs[0] %}<article><small>LATEST INVESTIGATION</small><h2><a href="/results/{{r.id}}">{{r.target}} · {{r.outcome}}</a></h2>
+{% for state in ['pass','fail','timeout','skipped','unavailable','inconclusive'] %}<strong class="{{state}}">{{r.evidence.values()|selectattr('state','eq',state)|list|length}} {{state}}</strong>{% endfor %}</article>{% endif %}
+{% if page in ['overview','history'] %}<section><h2>Investigations</h2><table><tr><th>UTC</th><th>Target</th><th>Result</th><th>Report</th></tr>
+{% for r in (runs[:8] if page=='overview' else runs) %}<tr><td>{{r.started}}</td><td>{{r.target}}</td><td><a href="/results/{{r.id}}">{{r.outcome}}</a></td><td><a href="/results/{{r.id}}/html">HTML</a> · <a href="/results/{{r.id}}/json">JSON</a></td></tr>{% else %}<tr><td>No investigations yet</td></tr>{% endfor %}</table></section>{% endif %}
+{% if page in ['overview','network'] %}<section><h2>Device inventory</h2>PC1 / PC2 / DNS1 — SW1 — R1 — R2 — SW2 — WEB1 / PC3
+<p>{{lab.c.networks|join(' · ')}}<br>Primary DNS {{lab.c.dns}} · Control {{lab.c.control}}</p>
+<table>{% for name,d in lab.devices.items() %}<tr><th>{{name}}</th><td>{{d.role}}</td><td>{{d.ip}}</td><td>{{d.host}}</td></tr>{% endfor %}</table></section>{% endif %}
+{% if page=='captures' %}Open downloaded files in Wireshark using File → Open. Local directory <code>{{folder}}</code>.
+{% for r in runs if r.evidence.capture %}{% set p=r.evidence.capture %}<article><a href="/results/{{r.id}}">{{r.started}} · {{r.target}}</a><p>{{p.state}} · {{p.frames}} frames</p>
+{% if p.file %}<a href="/results/{{r.id}}/pcap">{{p.file}}</a>{% endif %}<pre>{{p.counts}} {{p.error}}</pre></article>{% else %}<p>No captures yet.</p>{% endfor %}{% endif %}
+{% endif %}</main></html>
